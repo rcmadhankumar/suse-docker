@@ -52,6 +52,7 @@ profile {{.Name}} flags=(attach_disconnected,mediate_deleted) {
   capability,
   file,
   umount,
+{{if ge .Version 208096}}
   # Host (privileged) processes may send signals to container processes.
   signal (receive) peer=unconfined,
   # runc may send signals to container processes (for "docker stop").
@@ -62,6 +63,7 @@ profile {{.Name}} flags=(attach_disconnected,mediate_deleted) {
   signal (receive) peer={{.DaemonProfile}},
   # Container processes may send signals amongst themselves.
   signal (send,receive) peer={{.PeerName}},
+{{end}}
 
   deny @{PROC}/* w,   # deny write for all files directly in /proc (not in a subdir)
   # deny write to files not in /proc/<number>/** or /proc/sys/**
@@ -82,9 +84,11 @@ profile {{.Name}} flags=(attach_disconnected,mediate_deleted) {
   deny /sys/devices/virtual/powercap/** rwklx,
   deny /sys/kernel/security/** rwklx,
 
+{{if ge .Version 208095}}
   # allow processes within the container to trace each other,
   # provided all other LSM and yama setting allow it.
   ptrace (trace,tracedby,read,readby) peer={{.PeerName}},
+{{end}}
 }
 `
 
@@ -100,11 +104,20 @@ type profileData struct {
 	imports []string
 	// innerImports defines the AppArmor functions to import in the profile.
 	innerImports []string
+	// version is the {major, minor, patch} version of apparmor_parser as a single number.
+	version int
 }
 
 // Abi returns the AppArmor ABI version used by the profile.
 func (d profileData) Abi() string {
 	return d.abi
+}
+
+// Version returns the {major, minor, patch} version of apparmor_parser as a
+// single number, used to gate template features not supported by older
+// apparmor_parser releases.
+func (d profileData) Version() int {
+	return d.version
 }
 
 // Name returns the quoted AppArmor profile name.
